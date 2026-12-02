@@ -38,7 +38,7 @@ python scripts/run_slim.py --run-id f1_panmictic_0p7_neutral --execute
 ```
 
 See `scripts/README.md` for the short launch description. Historical Figure 5
-and Supplementary Figure S3 cluster jobs are retained as provenance-only rows
+and Supplementary Figure S2 cluster jobs are retained as provenance-only rows
 in the manifest and are not locally executable from this deposit.
 
 ## Statistics and figures

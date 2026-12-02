@@ -16,6 +16,7 @@ mpl.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib import font_manager
 from matplotlib.patches import Patch
+from scipy.stats import gaussian_kde
 import numpy as np
 import pandas as pd
 
@@ -37,10 +38,10 @@ GRAY = "#777777"
 BLACK = "#222222"
 S4_PAN = "#0072B2"
 S4_SPATIAL = "#D55E00"
-S6_P70_WITH = "#2E8592"
-S6_P70_WITHOUT = "#A6DCC8"
-S6_S85_WITH = "#0072B2"
-S6_S85_WITHOUT = "#56B4E9"
+S4_P70_WITH = "#2E8592"
+S4_P70_WITHOUT = "#A6DCC8"
+S4_S85_WITH = "#0072B2"
+S4_S85_WITHOUT = "#56B4E9"
 
 mpl.rcParams.update({
     "font.family": "Arial", "font.size": 9, "axes.labelsize": 10,
@@ -340,107 +341,114 @@ def figure6():
 
 
 def figure_s1():
-    fig,axes=plt.subplots(1,3,figsize=(10.5,3.4))
+    fig,axes=plt.subplots(1,3,figsize=(10.5,4.0))
+    stat=pd.read_csv(STATS/"Table_S2.csv")
     for ax,panel,title in zip(axes,["A","B","C"],["Figure 1 spatial","Figure 2E","Figure 3E"]):
         d=source("Figure_S1", f"Panel_{panel}")
+        settings=list(dict.fromkeys(d.setting.astype(str).tolist()))
+        settings=sorted(settings,key=lambda x:(x=="Emp",float(x) if x!="Emp" else 9))
+        ymap={setting:i for i,setting in enumerate(settings)}
         for cohort,marker in [("Neutral mutations","o"),("Variable mutations","x")]:
             q=d[d.cohort.eq(cohort)]
-            if marker == "o":
-                ax.scatter(q.final20_nni,q.setting,s=10,marker=marker,facecolors="none",edgecolors=GREEN,alpha=.65,label=cohort)
-            else:
-                ax.scatter(q.final20_nni,q.setting,s=10,marker=marker,color=GREEN_DARK,alpha=.65,label=cohort)
-            means=q.groupby("setting").final20_nni.mean(); ax.scatter(means,means.index,s=30,marker=marker,color=BLACK,zorder=5)
-        ax.set(title=title,xlabel="Mean NNI over final 20 records",ylabel="Drive conversion efficiency"); ax.invert_yaxis(); clean(ax)
-    axes[0].legend(frameon=False); label_panels(axes); fig.tight_layout(); save(fig,"Figure_S1")
+            offset=-.10 if cohort=="Neutral mutations" else .10
+            for setting,g in q.groupby(q.setting.astype(str),sort=False):
+                values=g.final20_nni.dropna().to_numpy(float); y=ymap[setting]+offset
+                if len(values)>2 and np.ptp(values)>0:
+                    grid=np.linspace(values.min(),values.max(),120); density=gaussian_kde(values)(grid)
+                    density=density/density.max()*.12
+                    ax.fill_between(grid,y-density,y+density,color=GREEN,alpha=.20,lw=0)
+                jitter=np.linspace(-.035,.035,len(values)) if len(values)>1 else np.array([0.])
+                if marker=="o": ax.scatter(values,y+jitter,s=9,marker="o",facecolors="none",edgecolors=GREEN,alpha=.62,label=cohort if setting==settings[0] else None)
+                else: ax.scatter(values,y+jitter,s=9,marker="x",color=GREEN,alpha=.62,label=cohort if setting==settings[0] else None)
+                mean=values.mean(); ci=1.96*values.std(ddof=1)/np.sqrt(len(values)) if len(values)>1 else 0
+                ax.errorbar(mean,y,xerr=ci,fmt=marker,color=BLACK,mfc="white" if marker=="o" else BLACK,ms=4.2,lw=.8,capsize=2,zorder=5)
+        if panel in {"B","C"}:
+            tests=stat[(stat.publication_item.eq("Supplementary Figure S1"))&(stat.panel.eq(panel))]
+            for _,row in tests.iterrows():
+                setting=str(row.test_id).split("_")[-1]
+                if setting in ymap: ax.text(.872,ymap[setting],row.significance_adjusted,ha="left",va="center",fontsize=7,fontweight="bold")
+        tick_labels=[("Emp" if panel=="C" and s=="0.99" else f"{float(s):.2f}") for s in settings]
+        ax.set_yticks(range(len(settings)),tick_labels); ax.set_xlim(.695,.88)
+        ax.set(title=title,xlabel="Mean NNI over final 20 weeks",ylabel="Drive conversion efficiency"); ax.invert_yaxis(); clean(ax)
+    handles,labels=axes[0].get_legend_handles_labels(); fig.legend(handles,labels,loc="upper center",bbox_to_anchor=(.5,.91),ncol=2,frameon=False)
+    fig.suptitle("Supplementary Fig. S1 | Final-20-week spatial NNI across modifier settings",x=.02,ha="left",fontweight="bold",fontsize=11)
+    label_panels(axes); fig.tight_layout(rect=(0,.02,1,.83)); save(fig,"Figure_S1")
 
 
 def figure_s2():
-    d=source("Figure_S2", "Panels_A_B")
-    fig,axes=plt.subplots(1,2,figsize=(10.5,5.0))
-    settings=["0.70","0.75","0.80","0.85","0.90","0.95","Emp"]
-    for ax,(figure,q) in zip(axes,d.groupby("figure",sort=False)):
-        for yi,setting in enumerate(settings):
-            for cohort,off,hatch in [("Neutral mutations",-.18,None),("Variable mutations",.18,"//")]:
-                z=q[(q.setting.eq(setting))&(q.cohort.eq(cohort))].iloc[0]
-                total=z.long_term_persistence+z.population_elimination
-                ltp=z.long_term_persistence/total
-                ax.barh(yi+off,ltp,height=.30,color=GREEN,edgecolor="#555",lw=.7,hatch=hatch)
-                if ltp<1: ax.barh(yi+off,1-ltp,left=ltp,height=.30,color=ORANGE,edgecolor="#555",lw=.7,hatch=hatch)
-                ax.text(1.02,yi+off,f"{int(total)}/20",va="center",fontsize=7.5)
-        ax.set_yticks(range(len(settings)),settings); ax.invert_yaxis(); ax.set_xlim(0,1.13)
-        ax.set(xlabel="Outcome probability",ylabel="Drive conversion",title=f"{figure} settings"); clean(ax)
-    axes[0].legend(handles=[Patch(fc=GREEN,label="Long-term persistence"),Patch(fc=ORANGE,label="Population elimination"),Patch(fc="white",ec="#555",label="Neutral mutations"),Patch(fc="white",ec="#555",hatch="//",label="Variable mutations")],frameon=False,ncol=2)
+    metrics=["dispersal_change_pct","dispersal_sd_ratio","he_over_initial","adult_N_ratio"]
+    labels=["Adult mean dispersal change (%)","Within-population dispersal SD ratio","Expected heterozygosity retained","Relative population size"]
+    fig,axes=plt.subplots(2,2,figsize=(8.2,6.0))
+    trajectories=source("Figure_S2","Replicate_trajectories")
+    for ax,panel,metric,label in zip(axes.ravel(),"ABCD",metrics,labels):
+        for _,run in trajectories.groupby("run",sort=False):
+            ax.plot(run.tick,run[metric],color=GRAY,lw=.35,alpha=.14)
+        q=source("Figure_S2",f"Panel_{panel}")
+        ax.plot(q.tick,q["median"],lw=1.4,color=GRAY)
+        ax.fill_between(q.tick,q.q05,q.q95,color=GRAY,alpha=.12,lw=0)
+        ax.fill_between(q.tick,q.q25,q.q75,color=GRAY,alpha=.28,lw=0)
+        ax.set(xlim=(0,1600),xlabel="Generation",ylabel=label); clean(ax)
+    axes[0,0].legend(handles=[plt.Line2D([],[],color=GRAY,lw=1.4,label="Median across no-drive simulations"),Patch(fc=GRAY,alpha=.28,label="Interquartile range"),Patch(fc=GRAY,alpha=.12,label="5th–95th percentile range")],frameon=False,fontsize=6.7)
     label_panels(axes); fig.tight_layout(); save(fig,"Figure_S2")
 
 
 def figure_s3():
-    d=source("Figure_S3", "Panels_A_F")
-    metrics=["dispersal_change_pct","dispersal_sd_ratio","he_over_initial","segregating_over_initial","adult_N_ratio","fertile_female_N_ratio"]
-    labels=["Adult mean dispersal change (%)","Within-population dispersal SD ratio","Expected heterozygosity retained","Segregating modifier loci retained","Adult population ratio","Fertile adult female ratio"]
-    fig,axes=plt.subplots(2,3,figsize=(10.5,5.9))
-    for ax,metric,label in zip(axes.ravel(),metrics,labels):
-        for arch,q in d[d.metric.eq(metric)].groupby("arch"):
-            ax.plot(q.tick,q["median"],lw=1.4,color=GRAY,label=arch)
-            ax.fill_between(q.tick,q.q05,q.q95,color=GRAY,alpha=.12,lw=0)
-            ax.fill_between(q.tick,q.q25,q.q75,color=GRAY,alpha=.28,lw=0)
-        ax.set(xlim=(0,1600),xlabel="Generation",ylabel=label); clean(ax)
-    axes[0,0].legend(handles=[plt.Line2D([],[],color=GRAY,lw=1.4,label="Median across no-drive simulations"),Patch(fc=GRAY,alpha=.28,label="Interquartile range"),Patch(fc=GRAY,alpha=.12,label="5th–95th percentile range")],frameon=False,fontsize=6.7)
+    labels=["Virtual haploid load","Mutation copies per individual","Population size","Mean genetic viability (W_load)"]
+    colors={"P70_L":S4_PAN,"S70_L":S4_SPATIAL}; display={"P70_L":"Panmictic","S70_L":"Spatial"}
+    fig,axes=plt.subplots(2,2,figsize=(8.2,6.0))
+    trajectories=source("Figure_S3","Replicate_trajectories")
+    metric_for_panel=dict(zip("ABCD",["B","mutation_copies_per_individual","N_total","mean_Wload"]))
+    for ax,panel,label in zip(axes.ravel(),"ABCD",labels):
+        d=source("Figure_S3",f"Panel_{panel}")
+        for condition,q in d.groupby("condition_id"):
+            color=colors[condition]
+            raw=trajectories[trajectories.condition_id.eq(condition)]
+            for _,run in raw.groupby("replicate",sort=False):
+                ax.plot(run.tick,run[metric_for_panel[panel]],lw=.3,color=color,alpha=.10)
+            ax.plot(q.tick,q["median"],lw=1.2,color=color,label=display[condition])
+            ax.fill_between(q.tick,q.q25,q.q75,color=color,alpha=.18,lw=0)
+        ax.set(xlim=(0,6000),xlabel="Pre-release generation",ylabel=label); clean(ax)
+    axes[0,0].legend(frameon=False)
     label_panels(axes); fig.tight_layout(); save(fig,"Figure_S3")
 
 
 def figure_s4():
-    d=source("Figure_S4", "Panels_A_D")
-    metrics=["virtual_haploid_load","copies_per_individual","population_N","mean_genetic_viability"]
-    labels=["Virtual haploid load","Mutation copies per individual","Population size","Mean genetic viability (W_load)"]
-    fig,axes=plt.subplots(2,2,figsize=(8.2,6))
-    display = {"P70_L": ("Panmictic", S4_PAN), "S70_L": ("Spatial", S4_SPATIAL)}
-    for ax,metric,label in zip(axes.ravel(),metrics,labels):
-        for condition,q in d.groupby("condition_id"):
-            legend_label, color = display[condition]
-            summary=q.groupby("block")[metric].mean()
-            ax.plot(summary.index,summary,"o-",lw=1,color=color,label=legend_label)
-        ax.set(xticks=[1,2,3,4],xlabel="Pre-release 250-week block",ylabel=label); clean(ax)
-    axes[0,0].legend(frameon=False); label_panels(axes); fig.tight_layout(); save(fig,"Figure_S4")
+    d=source("Figure_S4", "Replicate_trajectories")
+    fig,axes=plt.subplots(1,2,figsize=(9.0,4.8))
+    panels=[("pan",axes[0],[('P70_N',S4_P70_WITHOUT,'0.70, without recessive load'),('P70_L',S4_P70_WITH,'0.70, with recessive load')]),("spatial",axes[1],[('S70_N',S4_P70_WITHOUT,'0.70, without recessive load'),('S70_L',S4_P70_WITH,'0.70, with recessive load'),('S85_N',S4_S85_WITHOUT,'0.85, without recessive load'),('S85_L',S4_S85_WITH,'0.85, with recessive load')])]
+    for model,ax,series in panels:
+        q=d[d.model.eq(model)]
+        for condition,color,legend_label in series:
+            for i,(_,run) in enumerate(q[q.condition_id.eq(condition)].groupby(["replicate","seed"])):
+                ax.plot(run.week_relative_release,run.N_total,color=color,lw=.5,alpha=.58,label=legend_label if i==0 else None)
+        ax.set(xlabel="Weeks after release",ylabel=f"{model.title()} population size"); clean(ax)
+        ax.legend(frameon=False,loc="lower center",bbox_to_anchor=(.5,1.01),ncol=2)
+        ax.set_box_aspect(1)
+    fig.suptitle("Supplementary Fig. S4 | Post-release population trajectories",x=.02,ha="left",fontweight="bold",fontsize=11)
+    label_panels(axes); fig.tight_layout(rect=(0,0,1,.90)); save(fig,"Figure_S4")
 
 
 def figure_s5():
-    d=pd.concat([source("Figure_S5", name) for name in ["Panel_A", "Panel_B", "Panel_C"]], ignore_index=True)
-    metrics=["B","mutation_copies_per_individual","mean_Wload"]
-    labels=["Virtual haploid load","Mutation copies per individual","Recorded mean genetic viability"]
+    d=pd.concat([source("Figure_S5", name) for name in ["Panel_A", "Panel_B"]], ignore_index=True)
+    metrics=["mutation_copies_per_individual","mean_Wload"]
+    labels=["Mutation copies per individual","Recorded mean genetic viability"]
     colors={"P70_L":"#0072B2","S70_L":"#D55E00","S85_L":"#CC79A7"}
     display={"P70_L":"Panmictic 0.70","S70_L":"Spatial 0.70","S85_L":"Spatial 0.85"}
-    fig,axes=plt.subplots(1,3,figsize=(10.5,3.4))
+    fig,axes=plt.subplots(1,2,figsize=(8.6,4.2))
     for ax,metric,label in zip(axes,metrics,labels):
         for condition,q in d[d.metric.eq(metric)].groupby("condition_id"):
             color=colors.get(condition,GRAY); ax.plot(q.week_relative_release,q["median"],color=color,lw=1.1,label=display[condition]); ax.fill_between(q.week_relative_release,q.q25,q.q75,color=color,alpha=.1)
         ax.set(xlabel="Weeks after release",ylabel=label); clean(ax)
-    axes[0].legend(frameon=False); label_panels(axes); fig.tight_layout(); save(fig,"Figure_S5")
-
-
-def figure_s6():
-    d=source("Figure_S6", "Replicate_trajectories")
-    fig,axes=plt.subplots(1,2,figsize=(8.4,3.7))
-    panels=[
-        ("pan",axes[0],[("P70_N",S6_P70_WITHOUT,"0.70, without recessive load"),("P70_L",S6_P70_WITH,"0.70, with recessive load")]),
-        ("spatial",axes[1],[("S70_N",S6_P70_WITHOUT,"0.70, without recessive load"),("S70_L",S6_P70_WITH,"0.70, with recessive load"),("S85_N",S6_S85_WITHOUT,"0.85, without recessive load"),("S85_L",S6_S85_WITH,"0.85, with recessive load")]),
-    ]
-    for model,ax,series in panels:
-        q=d[d.model.eq(model)]
-        for condition,color,legend_label in series:
-            first=True
-            for _,run in q[q.condition_id.eq(condition)].groupby(["replicate","seed"]):
-                ax.plot(run.week_relative_release,run.N_total,color=color,lw=.5,alpha=.58,
-                        label=legend_label if first else None)
-                first=False
-        ax.set(xlabel="Weeks after release",ylabel=f"{model.title()} population size"); clean(ax)
-        ax.legend(frameon=False, loc="lower center", bbox_to_anchor=(.5,1.01), ncol=2)
-    label_panels(axes); fig.tight_layout(); save(fig,"Figure_S6")
+    handles,legend_labels=axes[0].get_legend_handles_labels()
+    fig.legend(handles,legend_labels,loc="upper center",bbox_to_anchor=(.55,.90),ncol=3,frameon=False)
+    fig.suptitle("Supplementary Fig. S5 | Post-release recessive-load trajectories",x=.02,ha="left",fontweight="bold",fontsize=11)
+    label_panels(axes); fig.tight_layout(rect=(0,0,1,.83)); save(fig,"Figure_S5")
 
 
 RENDERERS={
     "Figure1":figure1,"Figure2":figure2,"Figure3":figure3,"Figure4":figure4,
     "Figure5":figure5,"Figure6":figure6,"Figure_S1":figure_s1,"Figure_S2":figure_s2,
-    "Figure_S3":figure_s3,"Figure_S4":figure_s4,"Figure_S5":figure_s5,"Figure_S6":figure_s6,
+    "Figure_S3":figure_s3,"Figure_S4":figure_s4,"Figure_S5":figure_s5,
 }
 
 

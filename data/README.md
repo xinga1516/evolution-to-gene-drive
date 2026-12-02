@@ -1,7 +1,7 @@
 # Data dictionary and provenance
 
 `source_data/` contains the values behind Main Figures 1–6, Supplementary
-Figures S1–S6 and Supplementary Tables S1–S3. Each published item has one Excel
+Figures S1–S5 and Supplementary Tables S1–S3. Each published item has one Excel
 workbook. The panel-indexed worksheets contain replicate-level endpoints,
 replicate trajectories or across-replicate plot summaries as appropriate.
 

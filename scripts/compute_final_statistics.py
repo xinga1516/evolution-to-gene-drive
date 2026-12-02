@@ -20,7 +20,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 from scipy import stats
-from scipy.stats import fisher_exact, rankdata, spearmanr, ttest_rel
+from scipy.stats import fisher_exact, spearmanr, ttest_rel
 
 
 REPO = Path(__file__).resolve().parents[1]
@@ -54,7 +54,7 @@ SOURCE_SHEETS = {
     ("Figure6", "panelD_final20_replicates.csv"): ("Figure6", "Panel_D"),
     ("Figure_S1", "panelB_final20_replicates.csv"): ("Figure_S1", "Panel_B"),
     ("Figure_S1", "panelC_final20_replicates.csv"): ("Figure_S1", "Panel_C"),
-    ("Figure_S4", "pre_release_block_replicates.csv"): ("Figure_S4", "Panels_A_D"),
+    ("Table_S3", "pre_release_block_replicates.csv"): ("Table_S3", "Stability_inputs"),
 }
 
 
@@ -752,50 +752,8 @@ def s1_tests():
     return rows
 
 
-def s2_tests():
-    source = FILES / "Figure_S2/simulation_level_source.csv"
-    data = load_source(source)
-    summary = data[data.sd_stratum.gt(1)].groupby(
-        ["trait", "sd_stratum", "m", "b"], sort=True
-    ).agg(n_simulations=("replicate", "size"), normalized_response_mean=("normalized_response", "mean")).reset_index()
-    rows = []
-    panel_for_trait = {"dc": "A", "er": "B", "sf": "C"}
-    for (trait, stratum), group in summary.groupby(["trait", "sd_stratum"], sort=True):
-        group = group.sort_values("m")
-        if len(group) < 2:
-            rows.append(row(
-                publication_item="Supplementary Figure S2", panel=panel_for_trait[trait],
-                test_id=f"S2_{trait}_{stratum}", family_id=f"S2_{trait}_lower_SD",
-                comparison=f"{trait}, SD stratum {stratum:g}", estimand="Spearman rank correlation",
-                test="two-sided exact Spearman permutation", independent_unit="setting mean",
-                n_total=len(group), status="not estimable", notes="Only one setting in stratum",
-                source_file=source_reference(source),
-            ))
-            continue
-        x = rankdata(group.m.to_numpy(), method="average")
-        rho, p, extreme, total = exact_spearman(x, group.normalized_response_mean.to_numpy())
-        rows.append(row(
-            publication_item="Supplementary Figure S2", panel=panel_for_trait[trait],
-            test_id=f"S2_{trait}_{stratum}", family_id=f"S2_{trait}_lower_SD",
-            comparison=f"{trait}, SD stratum {stratum:g}", estimand="Spearman rank correlation",
-            test="two-sided exact Spearman permutation", independent_unit="setting mean",
-            n_total=len(group), estimate=rho, statistic=rho, p_raw=p, p_adjusted=p,
-            adjustment="none; descriptive sensitivity trend by stratum",
-            permutations_or_enumerations=total, extreme_permutations=extreme, status="tested",
-            notes=f"setting simulation counts={group.n_simulations.tolist()}",
-            source_file=source_reference(source),
-        ))
-    for trait in ["dc", "er", "sf"]:
-        selected = [x for x in rows if x["panel"] == panel_for_trait[trait] and x["family_id"] == f"S2_{trait}_lower_SD" and x["status"] == "tested"]
-        adjusted = holm([x["p_raw"] for x in selected])
-        for result, p_adj in zip(selected, adjusted):
-            result["p_adjusted"] = p_adj
-            result["adjustment"] = "Holm across three estimable lower-SD strata within trait"
-    return rows
-
-
 def table_s3():
-    source = FILES / "Figure_S4/pre_release_block_replicates.csv"
+    source = FILES / "Table_S3/pre_release_block_replicates.csv"
     data = load_source(source)
     source_relative = source_reference(source)
     source_hash = file_sha256(REPO / source_relative)

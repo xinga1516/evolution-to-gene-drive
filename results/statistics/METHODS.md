@@ -54,12 +54,12 @@
 - Figure 6D estimates load differences conditional on long-term persistence
   using arithmetic mean relative population size over the final 20 weekly
   records.
-- S4/Table S3 is not a null-hypothesis test. Four 250-week block means from the
+- S3/Table S3 is not a null-hypothesis test. Four 250-week block means from the
   last 1,000 pre-release weeks are first averaged across 20 simulations per
   model. `R_trend` is the fitted absolute change from week 5,000 to 5,999
   divided by the fourth block mean; `R_last` is the absolute M4–M3 change
   divided by M4. Operational stability requires both values to be strictly
   below 2.5%, 5%, or 10%.
 
-Descriptive trajectory panels (Figure 1D, 2D, 3D, 6C, S3, S5 and S6), S1A,
+Descriptive trajectory panels (Figure 1D, 2D, 3D, 6C, S2, S3, S4 and S5), S1A,
 and Table S1 do not receive inferential P values.
